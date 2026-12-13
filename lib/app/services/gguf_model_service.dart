@@ -18,16 +18,16 @@ enum GgufRuntimeState {
   error,
 }
 
-/// Downloads AngelSlim Hy-MT2 1.25Bit GGUF and runs it offline with flutter_gguf.
+/// Downloads Tencent Hy-MT3 1.8B GGUF and runs it offline with flutter_gguf.
 class GgufModelService extends ChangeNotifier {
   GgufModelService._internal();
   static final GgufModelService instance = GgufModelService._internal();
 
-  static const String repoId = 'unsloth/Hy-MT2-1.8B-GGUF';
-  static const String fileName = 'Hy-MT2-1.8B-Q4_K_M.gguf';
-  static const String displayName = 'Hy-MT2 1.8B Q4_K_M';
+  static const String repoId = 'tencent/Hy-MT3-1.8B-GGUF';
+  static const String fileName = 'Hy-MT3-1.8B-Q4_K_M.gguf';
+  static const String displayName = 'Hy-MT3 1.8B Q4_K_M';
   static const String downloadUrl =
-      'https://huggingface.co/unsloth/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf';
+      'https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf';
 
   static bool get isOnDeviceSupported => !kIsWeb && Platform.isAndroid;
 
@@ -259,7 +259,7 @@ class GgufModelService extends ChangeNotifier {
     final file = File(path);
     if (!await file.exists()) {
       throw StateError(
-        'Baixe o modelo $displayName (~462 MB) para traduzir offline.',
+        'Baixe o modelo $displayName (~1.35 GB) para traduzir offline.',
       );
     }
 
@@ -282,9 +282,7 @@ class GgufModelService extends ChangeNotifier {
       _setState(GgufRuntimeState.loaded);
       return _model!;
     } catch (e) {
-      _error =
-          'Não foi possível carregar o GGUF. O quant 1.25Bit (STQ) exige '
-          'kernel llama.cpp recente. Detalhe: $e';
+      _error = 'Não foi possível carregar o GGUF Hy-MT3. Detalhe: $e';
       _setState(GgufRuntimeState.error);
       rethrow;
     } finally {
@@ -303,7 +301,7 @@ class GgufModelService extends ChangeNotifier {
         topP: 0.6,
         topK: 20,
         penaltyRepeat: 1.05,
-        maxTokens: 256,
+        maxTokens: 384,
         seed: 42,
       ),
     )) {
@@ -326,7 +324,7 @@ class GgufModelService extends ChangeNotifier {
         return templated;
       }
     } catch (_) {
-      // Use Hy-MT2 control tokens when the GGUF template is missing.
+      // Use Hy control tokens when the GGUF template is missing.
     }
     return '<｜hy_begin▁of▁sentence｜><｜hy_User｜>$userPrompt<｜hy_Assistant｜>';
   }
