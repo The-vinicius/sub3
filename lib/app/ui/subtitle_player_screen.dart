@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:sub3/app/services/anki_service.dart';
 import 'package:sub3/app/services/gguf_model_service.dart';
@@ -19,17 +20,20 @@ class Subtitle {
 class SubtitlePlayerScreen extends StatefulWidget {
   final File subtitleFile;
   final File audioFile;
+  final AudioPlayer? player;
   const SubtitlePlayerScreen({
     super.key,
     required this.subtitleFile,
     required this.audioFile,
+    this.player,
   });
   @override
   State<SubtitlePlayerScreen> createState() => _SubtitlePlayerScreenState();
 }
 
 class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
-  final AudioPlayer player = AudioPlayer();
+  late final AudioPlayer player;
+  late final bool _ownsPlayer;
   final TranslationService _translationService = TranslationService.instance;
   late StreamSubscription<Duration> posSub;
   late StreamSubscription<PlayerState> stateSub;
@@ -53,9 +57,12 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsPlayer = widget.player == null;
+    player = widget.player ?? AudioPlayer();
     GgufModelService.instance.refresh();
     _loadSubtitles();
     player.setSource(DeviceFileSource(widget.audioFile.path)).then((_) async {
+      if (!mounted) return;
       duration = await player.getDuration() ?? Duration.zero;
       setState(() {});
     });
@@ -74,7 +81,9 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
   void dispose() {
     posSub.cancel();
     stateSub.cancel();
-    player.dispose();
+    if (_ownsPlayer) {
+      player.dispose();
+    }
     super.dispose();
   }
 
@@ -323,8 +332,17 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(
+          LogicalKeyboardKey.space,
+          includeRepeats: false,
+        ): _togglePlay,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
         title: const Text('Player'),
         actions: [
           // Model selection button
@@ -811,6 +829,8 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
               ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );
