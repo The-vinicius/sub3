@@ -39,7 +39,7 @@ class TranslationService {
   factory TranslationService() => instance;
 
   // ⚠️ Ajuste o nome do modelo conforme aparece no `ollama list` (desktop)
-  static const String modelName = 'maternion/hy-mt2:1.8b';
+  static const String modelName = 'hy-mt3:latest';
   static const String ggufModelName = GgufModelService.displayName;
 
   /// Android: GGUF on-device via flutter_gguf. Desktop: Ollama.

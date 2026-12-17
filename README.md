@@ -17,8 +17,8 @@ A Flutter audio and subtitle player designed for language learning and sentence 
 - **Tap-to-Lookup Dictionary**: Tap any word in a subtitle cue to view its English definition and phonetics in a bottom sheet (powered by `freedictionaryapi.com`).
 - **Local AI Subtitle Translation**:
   - Streamed, per-cue translation with in-memory caching for **Portuguese (BR)**, **Spanish**, **English**, **French**, and **Japanese**.
-  - **Android (Offline / On-Device)**: Downloads and runs `Hy-MT2 1.8B Q4_K_M` (`unsloth/Hy-MT2-1.8B-GGUF`) locally on-device via `flutter_gguf`.
-  - **Desktop**: Connects to a local **Ollama** instance (configured by default to `maternion/hy-mt2:1.8b`).
+  - **Android (Offline / On-Device)**: Downloads and runs `Hy-MT3-1.8B-GGUF:Q4_K_M (`tencent/Hy-MT3-1.8B-GGUF`) locally on-device via `flutter_gguf`.
+  - **Desktop**: Connects to a local **Ollama** instance (configured by default to `Hy-MT3-1.8B-GGUF:Q4_K_M`).
 - **Anki Sentence Mining**:
   - Clips the exact audio segment for any subtitle cue (respecting the current sync offset) and creates a flashcard in the `sub3` deck with `Sentence`, `Audio`, and `Translation` fields.
   - **Android**: Clips audio using embedded FFmpeg (`ffmpeg_kit_flutter_new_audio`) and sends cards directly to **AnkiDroid** via the AnkiDroid API.
@@ -30,9 +30,10 @@ A Flutter audio and subtitle player designed for language learning and sentence 
 - **Android**:
   - Android SDK (`minSdk` 24+)
   - [AnkiDroid](https://github.com/ankidroid/Anki-Android) installed (if using Anki card export)
-  - ~462 MB free storage to download the offline GGUF translation model inside the app
+  - ~1 GB free storage to download the offline GGUF translation model inside the app
 - **Desktop (Linux / macOS / Windows)**:
-  - [Ollama](https://ollama.com/) running locally with `maternion/hy-mt2:1.8b` pulled (for translation)
+  - [Ollama](https://ollama.com/) running locally with `Hy-MT3-1.8B-GGUF:Q4_K_M` pulled (for translation)
+  - run `ollama create hy-mt3 -f Modelfile` to create the model
   - `ffmpeg` available on `PATH` (for audio clipping)
   - Desktop Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on running on port `8765` (for Anki export)
 
