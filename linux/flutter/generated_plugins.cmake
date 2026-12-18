@@ -3,8 +3,8 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  audioplayers_linux
   ffmpeg_kit_flutter_new_audio
+  media_kit_libs_linux
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

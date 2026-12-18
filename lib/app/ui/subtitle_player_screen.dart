@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:sub3/app/services/anki_service.dart';
 import 'package:sub3/app/services/gguf_model_service.dart';
@@ -20,7 +20,7 @@ class Subtitle {
 class SubtitlePlayerScreen extends StatefulWidget {
   final File subtitleFile;
   final File audioFile;
-  final AudioPlayer? player;
+  final Player? player;
   const SubtitlePlayerScreen({
     super.key,
     required this.subtitleFile,
@@ -32,11 +32,12 @@ class SubtitlePlayerScreen extends StatefulWidget {
 }
 
 class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
-  late final AudioPlayer player;
+  late final Player player;
   late final bool _ownsPlayer;
   final TranslationService _translationService = TranslationService.instance;
   late StreamSubscription<Duration> posSub;
-  late StreamSubscription<PlayerState> stateSub;
+  late StreamSubscription<Duration> durSub;
+  late StreamSubscription<bool> playingSub;
 
   final List<Subtitle> subtitles = [];
   final ItemScrollController scrollCtrl = ItemScrollController();
@@ -47,32 +48,46 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
   final Set<String> _ankiInFlight = {};
   final Map<String, String> _streamingTranslations = {};
 
+  static const List<double> _playbackRates = [
+    1.0,
+    1.25,
+    1.5,
+    1.75,
+    2.0,
+    0.5,
+    0.75,
+  ];
+
   Duration duration = Duration.zero;
   Duration position = Duration.zero;
-  PlayerState playerState = PlayerState.completed;
+  bool isPlaying = false;
   int currentIndex = 0;
   bool sync = true;
   double syncOffsetSeconds = 0.0;
+  double _playbackRate = 1.0;
 
   @override
   void initState() {
     super.initState();
     _ownsPlayer = widget.player == null;
-    player = widget.player ?? AudioPlayer();
+    player = widget.player ?? Player();
     GgufModelService.instance.refresh();
     _loadSubtitles();
-    player.setSource(DeviceFileSource(widget.audioFile.path)).then((_) async {
+    player.open(Media(widget.audioFile.path), play: false);
+    posSub = player.stream.position.listen((p) {
       if (!mounted) return;
-      duration = await player.getDuration() ?? Duration.zero;
-      setState(() {});
-    });
-    posSub = player.onPositionChanged.listen((p) {
       position = p;
       if (sync) _updateSubtitle(p);
       setState(() {});
     });
-    stateSub = player.onPlayerStateChanged.listen((s) {
-      playerState = s;
+    durSub = player.stream.duration.listen((d) {
+      if (!mounted) return;
+      duration = d;
+      setState(() {});
+    });
+    playingSub = player.stream.playing.listen((playing) {
+      if (!mounted) return;
+      isPlaying = playing;
       setState(() {});
     });
   }
@@ -80,7 +95,8 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
   @override
   void dispose() {
     posSub.cancel();
-    stateSub.cancel();
+    durSub.cancel();
+    playingSub.cancel();
     if (_ownsPlayer) {
       player.dispose();
     }
@@ -175,11 +191,50 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
     return out;
   }
 
+  Future<void> _seekClamped(Duration target) {
+    var clamped = target < Duration.zero ? Duration.zero : target;
+    if (duration > Duration.zero && clamped > duration) {
+      clamped = duration;
+    }
+    return player.seek(clamped);
+  }
+
+  Future<void> _resumePlayback() async {
+    await player.play();
+    if (_playbackRate != 1.0) {
+      await _applyPlaybackRate(_playbackRate);
+    }
+  }
+
+  Future<void> _applyPlaybackRate(double rate) async {
+    try {
+      await player.setRate(rate);
+    } catch (_) {
+      // Ignored if the underlying player is not yet ready.
+    }
+  }
+
+  void _setPlaybackRate(double rate) {
+    setState(() => _playbackRate = rate);
+    _applyPlaybackRate(rate);
+  }
+
+  void _cyclePlaybackRate() {
+    final currentIdx = _playbackRates.indexOf(_playbackRate);
+    final nextRate =
+        _playbackRates[(currentIdx + 1) % _playbackRates.length];
+    _setPlaybackRate(nextRate);
+  }
+
+  String _formatPlaybackRate(double rate) {
+    return rate % 1 == 0 ? '${rate.toStringAsFixed(1)}x' : '${rate}x';
+  }
+
   void _togglePlay() {
-    if (playerState == PlayerState.playing) {
+    if (isPlaying) {
       player.pause();
     } else {
-      player.resume();
+      _resumePlayback();
     }
   }
 
@@ -568,20 +623,23 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [Text(_fmt(position)), Text(_fmt(duration))],
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    runSpacing: 4,
                     children: [
                       IconButton(
                         icon: const Icon(Icons.replay_10),
                         onPressed:
-                            () => player.seek(
+                            () => _seekClamped(
                               position - const Duration(seconds: 10),
                             ),
                       ),
                       IconButton(
                         iconSize: 48,
                         icon: Icon(
-                          playerState == PlayerState.playing
+                          isPlaying
                               ? Icons.pause_circle_filled
                               : Icons.play_circle_filled,
                         ),
@@ -590,12 +648,50 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
                       IconButton(
                         icon: const Icon(Icons.forward_10),
                         onPressed:
-                            () => player.seek(
+                            () => _seekClamped(
                               position + const Duration(seconds: 10),
                             ),
                       ),
-                      const SizedBox(width: 16),
+                      Tooltip(
+                        message:
+                            'Aumentar velocidade do áudio (pressione e segure para 1.0x)',
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(48, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor:
+                                _playbackRate != 1.0
+                                    ? Theme.of(
+                                      context,
+                                    ).colorScheme.primaryContainer
+                                    : Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
+                            foregroundColor:
+                                _playbackRate != 1.0
+                                    ? Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimaryContainer
+                                    : null,
+                          ),
+                          onPressed: _cyclePlaybackRate,
+                          onLongPress:
+                              _playbackRate != 1.0
+                                  ? () => _setPlaybackRate(1.0)
+                                  : null,
+                          child: Text(
+                            _formatPlaybackRate(_playbackRate),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           const Text('Sync'),
                           Switch(
@@ -792,10 +888,8 @@ class _SubtitlePlayerScreenState extends State<SubtitlePlayerScreen> {
                               milliseconds: (syncOffsetSeconds * 1000).round(),
                             );
                             final target = s.start + offset;
-                            player.seek(
-                              target < Duration.zero ? Duration.zero : target,
-                            );
-                            player.resume();
+                            _seekClamped(target);
+                            _resumePlayback();
                           },
                           icon: const Icon(Icons.play_circle_filled),
                         ),
